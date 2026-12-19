@@ -1,0 +1,17 @@
+Title: FlockCare Note - Species Quick Profiles
+Authors: FlockCare editors (curated general guidance, not a research paper)
+Year: 2025
+Species: budgie,cockatiel,lovebird,ringneck,finch,java_sparrow
+Source-Type: curated_note
+
+Budgerigar: very social, chatty, small and fast to decline when ill, sensitive to drafts, overheating and fumes. Regurgitating to a mirror or toy is common courtship behavior.
+
+Cockatiel: expressive crest, gentle, can have night frights (thrashing in the dark); a dim night light can help. Heavy powder down is normal.
+
+Lovebird: strongly bonded, can be territorial and nippy, active bathers, usually do best with daily interaction and plenty of chewing material.
+
+Indian ring-necked parakeet: intelligent, loud, and can become bitey during hormonal season. Needs a large cage, chewing and foraging enrichment, and consistent handling. Males develop a dark neck ring as they mature.
+
+Finches (zebra, society and others): flock birds that are best kept in pairs or groups, and are usually not handled. Fast wing movements and quick breathing after a scare are normal; open-beak breathing at rest is not.
+
+Java sparrow: social, enjoys frequent bathing, and does best with a companion and a large flight-friendly cage.

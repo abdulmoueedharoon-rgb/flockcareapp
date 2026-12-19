@@ -1,0 +1,23 @@
+[
+  {"file": "vetere2025_avian_toxicoses_review.pdf",
+   "title": "Avian toxicoses: a review",
+   "authors": "Vetere, Di Ianni, Gavezzoli, Cococcetta", "year": 2025,
+   "species": "all", "source_type": "research",
+   "pdf_url": "https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2025.1572736/pdf",
+   "page_url": "https://doi.org/10.3389/fvets.2025.1572736",
+   "license": "Open access (Frontiers, Creative Commons)"},
+  {"file": "vetere2020_tea_tree_oil_cockatiel.pdf",
+   "title": "Acute tea tree oil intoxication in a pet cockatiel (Nymphicus hollandicus): a case report",
+   "authors": "Vetere A, Bertocchi M, Pelizzone I, et al.", "year": 2020,
+   "species": "cockatiel", "source_type": "research",
+   "pdf_url": "https://bmcvetres.biomedcentral.com/counter/pdf/10.1186/s12917-020-2255-4.pdf",
+   "page_url": "https://bmcvetres.biomedcentral.com/articles/10.1186/s12917-020-2255-4",
+   "license": "CC BY 4.0"},
+  {"file": "pessato2020_vocal_panting_zebra_finch.pdf",
+   "title": "Vocal panting: a novel thermoregulatory mechanism for enhancing heat tolerance in a desert-adapted bird",
+   "authors": "Pessato A, McKechnie AE, Buchanan KL, Mariette MM", "year": 2020,
+   "species": "finch", "source_type": "research",
+   "pdf_url": "https://www.nature.com/articles/s41598-020-75909-6.pdf",
+   "page_url": "https://www.nature.com/articles/s41598-020-75909-6",
+   "license": "CC BY 4.0"}
+]
