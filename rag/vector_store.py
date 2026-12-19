@@ -1,4 +1,4 @@
-"""Local persistent Chroma store + species-aware retriever."""
+"""Local persistent Chroma store + species-aware retriever (hashing embeddings, no model download)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -22,7 +22,7 @@ class IndexReport:
 
 
 class VectorStore:
-    """Chroma wrapper. Uses Chroma's built-in local embedding model (no API key)."""
+    """Chroma wrapper using the built-in hashing embedder from ``rag.embeddings``."""
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or load_settings()
@@ -34,13 +34,17 @@ class VectorStore:
             import chromadb
             from chromadb.config import Settings as ChromaSettings
 
+            from rag.embeddings import HashingEmbeddingFunction
+
             self.settings.chroma_dir.mkdir(parents=True, exist_ok=True)
             client = chromadb.PersistentClient(
                 path=str(self.settings.chroma_dir),
                 settings=ChromaSettings(anonymized_telemetry=False),
             )
             self._collection = client.get_or_create_collection(
-                self.settings.collection_name, metadata={"hnsw:space": "cosine"}
+                self.settings.collection_name,
+                metadata={"hnsw:space": "cosine"},
+                embedding_function=HashingEmbeddingFunction(),
             )
         return self._collection
 
