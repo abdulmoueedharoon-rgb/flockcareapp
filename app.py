@@ -76,16 +76,45 @@ def render_reply(h: dict) -> None:
                 st.caption(s["snippet"])
 
 
+def render_assistant(h: dict) -> None:
+    if h.get("error"):
+        if h["urgent"]:
+            st.error("🚨 Your description sounds urgent. Please contact an avian vet now.")
+        st.error(f"The AI service didn't respond. {h['error']}")
+    else:
+        render_reply(h)
+
+
 def render_entry(h: dict) -> None:
     with st.chat_message("user"):
         st.markdown(h["q"])
     with st.chat_message("assistant", avatar="🦜"):
-        if h.get("error"):
-            if h["urgent"]:
-                st.error("🚨 Your description sounds urgent. Please contact an avian vet now.")
-            st.error(f"The AI service didn't respond. {h['error']}")
-        else:
-            render_reply(h)
+        render_assistant(h)
+
+
+def scroll_chat_to_bottom(nonce: int) -> None:
+    """Keep the chat box scrolled to the newest message (scroll up for older ones)."""
+    html = f"""<script>/* {nonce} */
+        const d = window.parent.document;
+        function go() {{
+          const root = d.querySelector('.st-key-chatbox');
+          if (!root) return;
+          let els = [root, ...root.querySelectorAll('*')];
+          let up = root.parentElement;
+          for (let i = 0; i < 3 && up; i++, up = up.parentElement) els.push(up);
+          for (const el of els) {{
+            const o = getComputedStyle(el).overflowY;
+            if ((o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+          }}
+        }}
+        [50, 250, 700].forEach(t => setTimeout(go, t));
+        </script>"""
+    if hasattr(st, "iframe"):  # newer Streamlit
+        st.iframe(html, height=1)
+    else:  # older Streamlit
+        import streamlit.components.v1 as components
+
+        components.html(html, height=0)
 
 
 def answer(question: str, species: str, age: str, climate: str, heat: bool, earlier: list[str]) -> dict:
@@ -166,28 +195,31 @@ for col, (label, text) in zip(st.columns(len(QUICK_PROMPTS)), QUICK_PROMPTS.item
     if col.button(label, use_container_width=True, key=f"chip-{label}"):
         clicked = text
 
-# ---------------------------------------------------------------- scrollable chat (newest on top) + input below it
+# ---------------------------------------------------------------- scrollable chat (newest at the bottom) + input below it
 st.session_state.setdefault("history", [])
 history: list[dict] = st.session_state.history
-chat = st.container(height=CHAT_HEIGHT, border=True)
+chat = st.container(height=CHAT_HEIGHT, border=True, key="chatbox")
 input_slot = st.container()  # the input sits right under the chat box, so it is always on screen
 with input_slot:
     typed = st.chat_input("Describe what your bird is doing…")
 question = clicked or typed
 
 with chat:
+    for h in history:  # oldest first, newest at the bottom
+        render_entry(h)
     if question:
-        with st.spinner("Checking sources…"):
-            urgent = detect_urgent(question)
-            try:
-                entry = {"q": question, **answer(question, species, age, climate, heat, history_context(history))}
-            except LLMError as exc:
-                entry = {"q": question, "error": str(exc), "urgent": urgent}
+        with st.chat_message("user"):
+            st.markdown(question)
+        with st.chat_message("assistant", avatar="🦜"):
+            with st.spinner("Checking sources…"):
+                urgent = detect_urgent(question)
+                try:
+                    entry = {"q": question, **answer(question, species, age, climate, heat, history_context(history))}
+                except LLMError as exc:
+                    entry = {"q": question, "error": str(exc), "urgent": urgent}
+            render_assistant(entry)
         history.append(entry)
-    if not history:
+    elif not history:
         st.info("Tap a quick prompt above, or describe what your bird is doing in the box below.")
-    else:
-        if len(history) > 1:
-            st.caption("Newest answer first. Scroll down for earlier ones.")
-        for h in reversed(history):
-            render_entry(h)
+
+scroll_chat_to_bottom(len(history))
