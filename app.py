@@ -10,10 +10,10 @@ from prompts.behavior_system import SYSTEM_PROMPT, build_user_prompt, detect_urg
 from rag.citations import assess_evidence, normalize_response, parse_response, source_cards
 from rag.vector_store import VectorStore
 
-CHAT_HEIGHT = 400  # pixels of the scrollable chat box; raise or lower to fit your screen
+CHAT_HEIGHT = 450  # pixels of the scrollable chat box; raise or lower to fit your screen
 
 st.set_page_config(page_title="FlockCare", page_icon="🦜", layout="centered", initial_sidebar_state="collapsed")
-st.markdown("<style>.block-container{padding-top:1.2rem;padding-bottom:5rem;max-width:820px}</style>", unsafe_allow_html=True)
+st.markdown("<style>.block-container{padding-top:3.8rem;padding-bottom:5rem;max-width:820px}</style>", unsafe_allow_html=True)
 
 DISCLAIMER = (
     "FlockCare is educational, not a diagnosis. It cannot replace a licensed avian veterinarian. "
@@ -91,14 +91,33 @@ def render_entry(h: dict) -> None:
 def answer(question: str, species: str, age: str, climate: str, heat: bool, earlier: list[str]) -> dict:
     settings, (store, _) = load_settings(), init_store()
     llm = init_llm()
-    hits = store.search(question + (" heat stress" if heat else ""), species=species)
+    prev = earlier[-1].split(" -> ")[0] if earlier else ""
+    query = question if (len(question.split()) >= 8 or not prev) else f"{prev} {question}"  # short follow-up: keep the topic
+    hits = store.search(query + (" heat stress" if heat else ""), species=species)
     level, relevant = assess_evidence(hits, settings)
     urgent = detect_urgent(question)
     prompt = build_user_prompt(question, species, age, climate, heat, relevant, level, earlier)
-    raw = llm.generate(SYSTEM_PROMPT, [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=1500)
-    data = parse_response(raw) or {"likely_meaning": [{"text": raw[:600], "label": "uncertain"}]}
+    msgs = [{"role": "user", "content": prompt}]
+    raw = llm.generate(SYSTEM_PROMPT, msgs, temperature=0.2, max_tokens=1800, json_mode=True)
+    data = parse_response(raw)
+    if data is None:  # one retry asking for clean JSON
+        msgs += [{"role": "assistant", "content": raw[:1500]},
+                 {"role": "user", "content": "That was not valid JSON. Reply again with ONLY the JSON object."}]
+        data = parse_response(llm.generate(SYSTEM_PROMPT, msgs, temperature=0.1, max_tokens=1800, json_mode=True))
+    if data is None:
+        data = {"likely_meaning": [{"text": "I couldn't format a full answer this time. Please try again or rephrase.", "label": "uncertain"}]}
     card = normalize_response(data, relevant, level, force_urgent=urgent)
     return {"card": card, "sources": source_cards(relevant, card["cited"]), "level": level, "urgent": urgent}
+
+
+def history_context(history: list[dict]) -> list[str]:
+    """Last few exchanges (question + the main point of the answer) so follow-up questions make sense."""
+    out = []
+    for h in history[-3:]:
+        card = h.get("card")
+        main = card["likely_meaning"][0]["text"] if card and card["likely_meaning"] else ""
+        out.append(f"{h['q']} -> you said: {main}" if main else h["q"])
+    return out
 
 
 def new_chat() -> None:
@@ -158,7 +177,7 @@ with chat:
         with st.spinner("Checking sources…"):
             urgent = detect_urgent(question)
             try:
-                entry = {"q": question, **answer(question, species, age, climate, heat, [h["q"] for h in history])}
+                entry = {"q": question, **answer(question, species, age, climate, heat, history_context(history))}
             except LLMError as exc:
                 entry = {"q": question, "error": str(exc), "urgent": urgent}
         history.append(entry)
