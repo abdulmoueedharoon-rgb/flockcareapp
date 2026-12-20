@@ -1,4 +1,4 @@
-"""FlockCare - thin Streamlit UI (chat, species/age selectors, source drawer, disclaimers)."""
+"""FlockCare - thin Streamlit UI: fixed selectors on top, scrollable chat box, input pinned at the bottom."""
 from __future__ import annotations
 
 import streamlit as st
@@ -10,8 +10,10 @@ from prompts.behavior_system import SYSTEM_PROMPT, build_user_prompt, detect_urg
 from rag.citations import assess_evidence, normalize_response, parse_response, source_cards
 from rag.vector_store import VectorStore
 
+CHAT_HEIGHT = 400  # pixels of the scrollable chat box; raise or lower to fit your screen
+
 st.set_page_config(page_title="FlockCare", page_icon="🦜", layout="centered", initial_sidebar_state="collapsed")
-st.markdown("<style>.block-container{padding-top:2rem;max-width:760px}</style>", unsafe_allow_html=True)
+st.markdown("<style>.block-container{padding-top:1.2rem;padding-bottom:5rem;max-width:820px}</style>", unsafe_allow_html=True)
 
 DISCLAIMER = (
     "FlockCare is educational, not a diagnosis. It cannot replace a licensed avian veterinarian. "
@@ -47,9 +49,9 @@ def items_md(items: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def render_reply(msg: dict) -> None:
-    card, level = msg["card"], msg["level"]
-    if msg["urgent"] or card["vet_urgency"] == "urgent":
+def render_reply(h: dict) -> None:
+    card, level = h["card"], h["level"]
+    if h["urgent"] or card["vet_urgency"] == "urgent":
         st.error("🚨 **Possible emergency.** Contact an avian-experienced vet now. Keep your bird quiet and handle it as little as possible.")
     elif card["vet_urgency"] == "soon":
         st.warning("🩺 See a vet within 24-48 hours.")
@@ -59,7 +61,6 @@ def render_reply(msg: dict) -> None:
                 st.markdown(f"**{title}**")
                 st.markdown(items_md(card[key]))
     st.error("**🚩 Red Flags (see an avian vet urgently)**\n\n" + items_md(card["red_flags"]))
-
     used = [i for sec in ("likely_meaning", "immediate_check", "what_to_do_today", "red_flags") for i in card[sec]]
     legend = []
     if any(i["label"] == "research" for i in used):
@@ -68,13 +69,23 @@ def render_reply(msg: dict) -> None:
         legend.append("⚠️ uncertain / needs vet")
     note = "No matching sources found, so this is general knowledge only." if level == "none" else "General guidance from curated notes and papers."
     st.caption(" · ".join([note, *legend]))
-
-    sources = msg["sources"]
-    if sources:
-        with st.expander(f"📚 Sources ({len(sources)})"):
-            for s in sources:
+    if h["sources"]:
+        with st.expander(f"📚 Sources ({len(h['sources'])})"):
+            for s in h["sources"]:
                 st.markdown(f"**{s['citation']}**  \n{s['type']} · {s['by']}")
                 st.caption(s["snippet"])
+
+
+def render_entry(h: dict) -> None:
+    with st.chat_message("user"):
+        st.markdown(h["q"])
+    with st.chat_message("assistant", avatar="🦜"):
+        if h.get("error"):
+            if h["urgent"]:
+                st.error("🚨 Your description sounds urgent. Please contact an avian vet now.")
+            st.error(f"The AI service didn't respond. {h['error']}")
+        else:
+            render_reply(h)
 
 
 def answer(question: str, species: str, age: str, climate: str, heat: bool, earlier: list[str]) -> dict:
@@ -90,15 +101,29 @@ def answer(question: str, species: str, age: str, climate: str, heat: bool, earl
     return {"card": card, "sources": source_cards(relevant, card["cited"]), "level": level, "urgent": urgent}
 
 
-# ---------------------------------------------------------------- header + bird details
-st.title("🦜 FlockCare")
-st.caption("⚕️ " + DISCLAIMER.split(". ")[0] + ". Not a substitute for an avian vet.")
+def new_chat() -> None:
+    """Clear the conversation and put the selectors back to their defaults."""
+    st.session_state.history = []
+    st.session_state.species = list(SPECIES)[0]
+    st.session_state.age = AGE_STAGES[0]
+    st.session_state.climate = list(CLIMATES)[0]
+    st.session_state.heat = False
 
+
+# ---------------------------------------------------------------- fixed top: title + selectors + chips
+st.markdown(
+    "#### 🦜 FlockCare &nbsp;<span style='opacity:.6;font-size:.85rem;font-weight:400'>"
+    "educational only, not a diagnosis or a substitute for an avian vet</span>",
+    unsafe_allow_html=True,
+)
 c1, c2, c3 = st.columns(3)
-species = c1.selectbox("Species", list(SPECIES), format_func=SPECIES.get)
-age = c2.selectbox("Age", AGE_STAGES)
-climate = c3.selectbox("Weather", list(CLIMATES), format_func=CLIMATES.get)
-heat = st.toggle("🌡️ Heat-stress right now (very hot, humid, or cooling has failed)")
+species = c1.selectbox("Species", list(SPECIES), format_func=SPECIES.get, key="species")
+age = c2.selectbox("Age", AGE_STAGES, key="age")
+climate = c3.selectbox("Weather", list(CLIMATES), format_func=CLIMATES.get, key="climate")
+
+t1, t2, t3 = st.columns([4, 1.4, 1.2])
+heat = t1.toggle("🌡️ Heat stress now (very hot, humid, or cooling has failed)", key="heat")
+t2.button("🧹 New chat", on_click=new_chat, use_container_width=True)
 
 try:
     init_llm()
@@ -107,40 +132,7 @@ except LLMError as exc:
     st.stop()
 store, report = init_store()
 
-# ---------------------------------------------------------------- chat
-st.session_state.setdefault("messages", [])
-clicked = None
-for col, (label, text) in zip(st.columns(len(QUICK_PROMPTS)), QUICK_PROMPTS.items()):
-    if col.button(label, use_container_width=True, key=f"chip-{label}"):
-        clicked = text
-
-for m in st.session_state.messages:
-    with st.chat_message(m["role"], avatar="🦜" if m["role"] == "assistant" else None):
-        if m["role"] == "user":
-            st.markdown(m["content"])
-        else:
-            render_reply(m)
-
-question = clicked or st.chat_input("Describe what your bird is doing…")
-if question:
-    earlier = [m["content"] for m in st.session_state.messages if m["role"] == "user"]
-    st.session_state.messages.append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.markdown(question)
-    with st.chat_message("assistant", avatar="🦜"):
-        try:
-            with st.spinner("Checking sources…"):
-                reply = answer(question, species, age, climate, heat, earlier)
-            reply["role"] = "assistant"
-            render_reply(reply)
-            st.session_state.messages.append(reply)
-        except LLMError as exc:
-            st.error(f"The AI service didn't respond. {exc}")
-            if detect_urgent(question):
-                st.error("🚨 Your description sounds urgent. Please contact an avian vet now.")
-
-# ---------------------------------------------------------------- footer
-with st.expander("ℹ️ About & knowledge base"):
+with t3.popover("ℹ️ About", use_container_width=True):
     st.write(DISCLAIMER)
     st.caption(f"{store.count()} text chunks indexed from data/papers/")
     for w in report.warnings:
@@ -149,3 +141,31 @@ with st.expander("ℹ️ About & knowledge base"):
         with st.spinner("Re-indexing…"):
             rep = store.rebuild()
         st.success(f"Indexed {rep.chunks} chunks from {rep.files} files")
+
+clicked = None
+for col, (label, text) in zip(st.columns(len(QUICK_PROMPTS)), QUICK_PROMPTS.items()):
+    if col.button(label, use_container_width=True, key=f"chip-{label}"):
+        clicked = text
+
+# ---------------------------------------------------------------- scrollable chat (newest on top) + pinned input
+st.session_state.setdefault("history", [])
+history: list[dict] = st.session_state.history
+question = clicked or st.chat_input("Describe what your bird is doing…")
+
+chat = st.container(height=CHAT_HEIGHT, border=True)
+with chat:
+    if question:
+        with st.spinner("Checking sources…"):
+            urgent = detect_urgent(question)
+            try:
+                entry = {"q": question, **answer(question, species, age, climate, heat, [h["q"] for h in history])}
+            except LLMError as exc:
+                entry = {"q": question, "error": str(exc), "urgent": urgent}
+        history.append(entry)
+    if not history:
+        st.info("Tap a quick prompt above, or describe what your bird is doing in the box at the bottom.")
+    else:
+        if len(history) > 1:
+            st.caption("Newest answer first. Scroll down for earlier ones.")
+        for h in reversed(history):
+            render_entry(h)
