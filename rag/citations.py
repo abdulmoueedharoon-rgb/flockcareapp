@@ -42,17 +42,28 @@ def format_citation(chunk: RetrievedChunk, n: int) -> str:
     return f"[S{n}] {m.get('title', 'Untitled')} - {m.get('source_file', '?')}{page}, chunk {m.get('chunk_index', '?')}"
 
 
+def _repair(text: str) -> str:
+    """Fix common model slips: smart quotes, // comments, trailing commas."""
+    text = text.replace("\u201c", '"').replace("\u201d", '"')
+    text = re.sub(r"(?m)^\s*//.*$", "", text)
+    text = re.sub(r'(?<=[,\[\]{}])[ \t]*//[^\n"]*$', "", text, flags=re.M)
+    return re.sub(r",\s*([}\]])", r"\1", text)
+
+
 def parse_response(raw: str) -> dict | None:
-    """Extract the JSON object from a model reply (tolerates code fences)."""
+    """Extract the JSON object from a model reply (tolerates code fences and small slips)."""
     text = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         return None
-    try:
-        data = json.loads(text[start:end + 1])
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
+    body = text[start:end + 1]
+    for candidate in (body, _repair(body)):
+        try:
+            data = json.loads(candidate, strict=False)
+        except json.JSONDecodeError:
+            continue
+        return data if isinstance(data, dict) else None
+    return None
 
 
 def _to_int(value) -> int | None:
