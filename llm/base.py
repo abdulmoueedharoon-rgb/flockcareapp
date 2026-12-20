@@ -25,8 +25,9 @@ class LLMClient(ABC):
         messages: list[dict[str, str]],
         temperature: float = 0.2,
         max_tokens: int = 1800,
+        json_mode: bool = False,
     ) -> str:
-        """Return the assistant's text reply. Raise ``LLMError`` on failure."""
+        """Return the assistant's text reply (valid JSON if ``json_mode``). Raise ``LLMError`` on failure."""
 
 
 class OpenAICompatibleClient(LLMClient):
@@ -69,16 +70,24 @@ class OpenAICompatibleClient(LLMClient):
             )
         return self._client
 
-    def generate(self, system, messages, temperature=0.2, max_tokens=1800) -> str:
+    def generate(self, system, messages, temperature=0.2, max_tokens=1800, json_mode=False) -> str:
         if not self.is_configured:
             raise LLMError(f"{self.name}: missing API key or model")
+        kwargs = dict(
+            model=self.model,
+            messages=[{"role": "system", "content": system}, *messages],
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
         try:
-            resp = self._get_client().chat.completions.create(
-                model=self.model,
-                messages=[{"role": "system", "content": system}, *messages],
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
+            client = self._get_client()
+            try:
+                extra = {"response_format": {"type": "json_object"}} if json_mode else {}
+                resp = client.chat.completions.create(**kwargs, **extra)
+            except Exception:
+                if not json_mode:
+                    raise
+                resp = client.chat.completions.create(**kwargs)  # JSON mode refused: retry plainly
         except Exception as exc:
             raise LLMError(f"{self.name} request failed: {exc}") from exc
         text = (resp.choices[0].message.content or "").strip() if resp.choices else ""
