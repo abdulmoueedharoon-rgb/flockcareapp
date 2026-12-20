@@ -60,7 +60,12 @@ def render_reply(h: dict) -> None:
             with st.container(border=True):
                 st.markdown(f"**{title}**")
                 st.markdown(items_md(card[key]))
-    st.error("**🚩 Red Flags (see an avian vet urgently)**\n\n" + items_md(card["red_flags"]))
+    flags_md = items_md(card["red_flags"])
+    if h["urgent"] or card["vet_urgency"] in ("urgent", "soon"):
+        st.error("**🚩 Red Flags (see an avian vet urgently)**\n\n" + flags_md)
+    else:  # routine question: keep the warning signs tucked away instead of always on screen
+        with st.expander("🚩 Warning signs to watch for"):
+            st.markdown(flags_md)
     used = [i for sec in ("likely_meaning", "immediate_check", "what_to_do_today", "red_flags") for i in card[sec]]
     legend = []
     if any(i["label"] == "research" for i in used):
