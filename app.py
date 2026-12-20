@@ -10,10 +10,10 @@ from prompts.behavior_system import SYSTEM_PROMPT, build_user_prompt, detect_urg
 from rag.citations import assess_evidence, normalize_response, parse_response, source_cards
 from rag.vector_store import VectorStore
 
-CHAT_HEIGHT = 450  # pixels of the scrollable chat box; raise or lower to fit your screen
+CHAT_HEIGHT = 340  # pixels of the scrollable chat box; raise or lower to fit your screen
 
 st.set_page_config(page_title="FlockCare", page_icon="🦜", layout="centered", initial_sidebar_state="collapsed")
-st.markdown("<style>.block-container{padding-top:3.8rem;padding-bottom:5rem;max-width:820px}</style>", unsafe_allow_html=True)
+st.markdown("<style>.block-container{padding-top:3.8rem;padding-bottom:2rem;max-width:820px}</style>", unsafe_allow_html=True)
 
 DISCLAIMER = (
     "FlockCare is educational, not a diagnosis. It cannot replace a licensed avian veterinarian. "
@@ -166,12 +166,15 @@ for col, (label, text) in zip(st.columns(len(QUICK_PROMPTS)), QUICK_PROMPTS.item
     if col.button(label, use_container_width=True, key=f"chip-{label}"):
         clicked = text
 
-# ---------------------------------------------------------------- scrollable chat (newest on top) + pinned input
+# ---------------------------------------------------------------- scrollable chat (newest on top) + input below it
 st.session_state.setdefault("history", [])
 history: list[dict] = st.session_state.history
-question = clicked or st.chat_input("Describe what your bird is doing…")
-
 chat = st.container(height=CHAT_HEIGHT, border=True)
+input_slot = st.container()  # the input sits right under the chat box, so it is always on screen
+with input_slot:
+    typed = st.chat_input("Describe what your bird is doing…")
+question = clicked or typed
+
 with chat:
     if question:
         with st.spinner("Checking sources…"):
@@ -182,7 +185,7 @@ with chat:
                 entry = {"q": question, "error": str(exc), "urgent": urgent}
         history.append(entry)
     if not history:
-        st.info("Tap a quick prompt above, or describe what your bird is doing in the box at the bottom.")
+        st.info("Tap a quick prompt above, or describe what your bird is doing in the box below.")
     else:
         if len(history) > 1:
             st.caption("Newest answer first. Scroll down for earlier ones.")
